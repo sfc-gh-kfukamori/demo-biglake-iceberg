@@ -1,0 +1,58 @@
+-- =============================================================================
+-- デモ実行手順書 (README)
+-- =============================================================================
+-- 
+-- ■ 概要
+--   Snowflake ↔ BigQuery (BigLake Metastore) 間でIceberg REST Catalogを利用した
+--   データ共有デモ。
+--   GCS上のIcebergテーブルをBigLake Metastore（Iceberg REST Catalog）で管理し、
+--   BigQueryからはREAD、Snowflakeからはfull READ/WRITE が可能。
+--
+-- ■ デモの流れ（7ステップ）
+--
+--   STEP 1: [BigQuery]  Icebergテーブルの存在確認
+--   STEP 2: [BigQuery]  テーブルへのクエリ実行（JOIN含む）
+--   STEP 3: [Snowflake] テーブルが見えていることの確認
+--   STEP 4: [Snowflake] テーブルへのクエリ実行（JOIN含む）
+--   STEP 5: [両方]      パフォーマンス比較（TPC-H Q1 + 5テーブルJOIN）
+--   STEP 6: [BigQuery → Snowflake] BEFORE確認 → UPDATE実行 → AFTER確認
+--   STEP 7: [Snowflake] 元に戻す
+--
+-- ■ 実行順序
+--   1. 01_bigquery_demo.sql の STEP 1, 2 を BigQuery Console で実行
+--   2. 02_snowflake_demo.sql の STEP 3, 4 を Snowflake Worksheets で実行
+--   3. 両方の STEP 5 を同時に実行し、実行時間を比較
+--   4. 01_bigquery_demo.sql の STEP 6 を実行（BEFORE: 更新前確認）
+--   5. 02_snowflake_demo.sql の STEP 6 を実行（UPDATE実行）
+--   6. ターミナルで refresh_bq_tables.sh customer を実行（メタデータ更新）
+--   7. 01_bigquery_demo.sql の STEP 7 を実行（AFTER: 更新が反映されたことを確認）
+--   8. 02_snowflake_demo.sql の STEP 7 を実行（元に戻す）
+--
+-- ■ 技術ポイント
+--   - BigLake MetastoreがIceberg REST Catalogとして動作
+--   - SnowflakeはCatalog Integration（ICEBERG_REST）+ CLD でフルアクセス
+--   - BigQueryはExternal Catalog Dataset経由でREADアクセス
+--   - Snowflake側のDML（INSERT/UPDATE/DELETE/MERGE）が即座にBigQuery側に反映
+--   - 認証はWorkload Identity Federation（OIDC Token Exchange）
+--
+-- ■ 前提条件
+--   - Snowflakeアカウント: SFSEAPAC-K_FUKAMORI (ACCOUNTADMIN)
+--   - GCPプロジェクト: kfukamori-484004 (894016237950)
+--   - GCSバケット: kfukamori_iceberg_buckets (asia-northeast1)
+--   - External Volume: biglake_demo_ext_vol
+--   - Catalog Integration: biglake_catalog_int
+--   - Database (CLD): biglake_demo_db
+--   - Schema: demo_ns
+--   - データ: TPC-H SF1 (8テーブル、約860万行)
+--
+-- ■ 注意事項
+--   - BigQuery側からのDML（UPDATE/INSERT/DELETE）はBigLake外部テーブルでは
+--     サポートされていない。DMLはSnowflake側からのみ実行可能。
+--   - Snowflake側のDML実行後、BigQuery側で最新データを確認するには
+--     テーブルのメタデータ更新が必要。以下の2つの方法がある:
+--     方法A) ターミナルで: ./refresh_bq_tables.sh customer
+--     方法B) BQ Consoleで: CREATE OR REPLACE EXTERNAL TABLE ... を実行
+--            （01_bigquery_demo.sql の STEP 7-0 参照）
+--   - パフォーマンス比較はウォームキャッシュの影響を排除するため、
+--     各クエリを2回実行し、2回目の結果で比較すること。
+-- =============================================================================
